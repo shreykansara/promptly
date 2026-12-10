@@ -111,6 +111,15 @@ class TeleprompterController extends ChangeNotifier {
   }
 }
 
+/// Layout arrangement for [TeleprompterView] overlay controls.
+enum TeleprompterControlsMode {
+  /// Top row ("Edit text" + settings) and bottom row (play/pause, reset, speed).
+  standard,
+
+  /// Compact recording panel: "Edit text" on bottom left, speed presets on bottom right.
+  recording,
+}
+
 /// Reusable teleprompter text widget shared across all recording modes.
 class TeleprompterView extends ConsumerStatefulWidget {
   const TeleprompterView({
@@ -121,6 +130,8 @@ class TeleprompterView extends ConsumerStatefulWidget {
     this.onTextChanged,
     this.borderRadius = 24.0,
     this.showControls = true,
+    this.controlsMode = TeleprompterControlsMode.standard,
+    this.usePanelBackground = true,
   });
 
   /// Initial or current script body text to display.
@@ -140,6 +151,12 @@ class TeleprompterView extends ConsumerStatefulWidget {
 
   /// Whether to render the speed segmented control, settings, and "Edit text" controls.
   final bool showControls;
+
+  /// Controls arrangement preset.
+  final TeleprompterControlsMode controlsMode;
+
+  /// Whether to paint the semi-transparent background panel around the view.
+  final bool usePanelBackground;
 
   @override
   ConsumerState<TeleprompterView> createState() => _TeleprompterViewState();
@@ -349,164 +366,161 @@ class _TeleprompterViewState extends ConsumerState<TeleprompterView>
     }
 
     final activePreset = settings.activePreset;
+    final isRecordingMode =
+        widget.controlsMode == TeleprompterControlsMode.recording;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: AppTheme.background.withValues(alpha: settings.panelOpacity),
-        borderRadius: BorderRadius.circular(widget.borderRadius),
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        children: [
-          if (widget.showControls)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
-              child: Row(
-                children: [
-                  _EditTextPill(onTap: _openEditTextSheet),
-                  const Spacer(),
-                  IconButton(
-                    onPressed: () => TeleprompterSettingsSheet.show(context),
-                    tooltip: 'Teleprompter settings',
-                    icon: const Icon(
-                      Icons.tune_rounded,
-                      color: AppTheme.textPrimary,
-                    ),
+    final bodyContent = Column(
+      children: [
+        if (widget.showControls && !isRecordingMode)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 12, 8),
+            child: Row(
+              children: [
+                _EditTextPill(onTap: _openEditTextSheet),
+                const Spacer(),
+                IconButton(
+                  onPressed: () => TeleprompterSettingsSheet.show(context),
+                  tooltip: 'Teleprompter settings',
+                  icon: const Icon(
+                    Icons.tune_rounded,
+                    color: AppTheme.textPrimary,
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
-          Expanded(
-            child: LayoutBuilder(
-              builder: (context, constraints) {
-                final viewportHeight = constraints.maxHeight;
-                final focusTopPadding = viewportHeight * _readingLineRatio;
-                final bottomPadding = math.max(120.0, viewportHeight * 0.65);
+          ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final viewportHeight = constraints.maxHeight;
+              final focusTopPadding = viewportHeight * _readingLineRatio;
+              final bottomPadding = math.max(120.0, viewportHeight * 0.65);
 
-                return Stack(
-                  children: [
-                    Positioned(
-                      left: 6,
-                      top: focusTopPadding + (settings.fontSize * 0.35),
-                      child: Container(
-                        width: 4,
-                        height: 20,
-                        decoration: BoxDecoration(
-                          color: AppTheme.accentOrange.withValues(alpha: 0.7),
-                          borderRadius: BorderRadius.circular(999),
-                        ),
+              return Stack(
+                children: [
+                  Positioned(
+                    left: 6,
+                    top: focusTopPadding + (settings.fontSize * 0.35),
+                    child: Container(
+                      width: 4,
+                      height: 20,
+                      decoration: BoxDecoration(
+                        color: AppTheme.accentOrange.withValues(alpha: 0.7),
+                        borderRadius: BorderRadius.circular(999),
                       ),
                     ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: _controller.togglePlayPause,
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _onScrollNotification,
-                        child: ShaderMask(
-                          blendMode: BlendMode.modulate,
-                          shaderCallback: (bounds) {
-                            return const LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [
-                                Colors.white,
-                                Colors.white,
-                                Color.fromRGBO(255, 255, 255, 0.40),
-                                Color.fromRGBO(255, 255, 255, 0.40),
-                              ],
-                              stops: [0.0, 0.38, 0.52, 1.0],
-                            ).createShader(bounds);
-                          },
-                          child: SingleChildScrollView(
-                            controller: _scrollController,
-                            physics: const BouncingScrollPhysics(
-                              parent: AlwaysScrollableScrollPhysics(),
-                            ),
-                            padding: EdgeInsets.fromLTRB(
-                              20,
-                              focusTopPadding,
-                              40,
-                              bottomPadding,
-                            ),
-                            child: Transform.flip(
-                              flipX: settings.mirrorMode,
-                              child: SizedBox(
-                                width: double.infinity,
-                                child: Text(
-                                  _displayText.trim().isEmpty
-                                      ? 'Tap "Edit text" to add your script.'
-                                      : _displayText,
-                                  textAlign: TextAlign.left,
-                                  style: Theme.of(context)
-                                      .textTheme
-                                      .bodyLarge
-                                      ?.copyWith(
-                                        fontSize: settings.fontSize,
-                                        height: settings.lineHeight,
-                                        fontWeight: FontWeight.w700,
-                                        color: Colors.white,
-                                      ),
-                                ),
+                  ),
+                  GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: _controller.togglePlayPause,
+                    child: NotificationListener<ScrollNotification>(
+                      onNotification: _onScrollNotification,
+                      child: ShaderMask(
+                        blendMode: BlendMode.modulate,
+                        shaderCallback: (bounds) {
+                          return const LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.white,
+                              Colors.white,
+                              Color.fromRGBO(255, 255, 255, 0.40),
+                              Color.fromRGBO(255, 255, 255, 0.40),
+                            ],
+                            stops: [0.0, 0.38, 0.52, 1.0],
+                          ).createShader(bounds);
+                        },
+                        child: SingleChildScrollView(
+                          controller: _scrollController,
+                          physics: const BouncingScrollPhysics(
+                            parent: AlwaysScrollableScrollPhysics(),
+                          ),
+                          padding: EdgeInsets.fromLTRB(
+                            20,
+                            focusTopPadding,
+                            40,
+                            bottomPadding,
+                          ),
+                          child: Transform.flip(
+                            flipX: settings.mirrorMode,
+                            child: SizedBox(
+                              width: double.infinity,
+                              child: Text(
+                                _displayText.trim().isEmpty
+                                    ? 'Tap "Edit text" to add your script.'
+                                    : _displayText,
+                                textAlign: TextAlign.left,
+                                style: Theme.of(context)
+                                    .textTheme
+                                    .bodyLarge
+                                    ?.copyWith(
+                                      fontSize: settings.fontSize,
+                                      height: settings.lineHeight,
+                                      fontWeight: FontWeight.w700,
+                                      color: Colors.white,
+                                    ),
                               ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                    Positioned(
-                      right: 6,
-                      top: 16,
-                      bottom: 16,
-                      width: 28,
-                      child: AnimatedBuilder(
-                        animation: _controller,
-                        builder: (context, _) {
-                          return _VerticalScrubBar(
-                            progress: _controller.progress,
-                            onScrubStart: () {
-                              _isScrubbing = true;
-                              _controller.pause();
-                            },
-                            onScrubUpdate: (fraction) {
-                              _controller.seekToProgress(fraction);
-                            },
-                            onScrubEnd: () {
-                              _isScrubbing = false;
-                            },
-                          );
-                        },
-                      ),
+                  ),
+                  Positioned(
+                    right: 6,
+                    top: 16,
+                    bottom: 16,
+                    width: 28,
+                    child: AnimatedBuilder(
+                      animation: _controller,
+                      builder: (context, _) {
+                        return _VerticalScrubBar(
+                          progress: _controller.progress,
+                          onScrubStart: () {
+                            _isScrubbing = true;
+                            _controller.pause();
+                          },
+                          onScrubUpdate: (fraction) {
+                            _controller.seekToProgress(fraction);
+                          },
+                          onScrubEnd: () {
+                            _isScrubbing = false;
+                          },
+                        );
+                      },
                     ),
-                  ],
-                );
-              },
-            ),
+                  ),
+                ],
+              );
+            },
           ),
-          if (widget.showControls)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 14),
-              child: AnimatedBuilder(
-                animation: _controller,
-                builder: (context, _) {
-                  return Row(
+        ),
+        if (widget.showControls)
+          Padding(
+            padding: EdgeInsets.fromLTRB(
+              14,
+              6,
+              14,
+              isRecordingMode ? 8 : 14,
+            ),
+            child: isRecordingMode
+                ? Row(
                     children: [
-                      _ControlCircleButton(
-                        icon: _controller.isPlaying
-                            ? Icons.pause_rounded
-                            : Icons.play_arrow_rounded,
-                        tooltip: _controller.isPlaying ? 'Pause' : 'Play',
-                        filled: true,
-                        onTap: _controller.togglePlayPause,
+                      _EditTextPill(onTap: _openEditTextSheet),
+                      const SizedBox(width: 4),
+                      IconButton(
+                        onPressed: () => TeleprompterSettingsSheet.show(context),
+                        tooltip: 'Teleprompter settings',
+                        visualDensity: VisualDensity.compact,
+                        icon: const Icon(
+                          Icons.tune_rounded,
+                          size: 18,
+                          color: AppTheme.textSecondary,
+                        ),
                       ),
-                      const SizedBox(width: 8),
-                      _ControlCircleButton(
-                        icon: Icons.replay_rounded,
-                        tooltip: 'Reset',
-                        filled: false,
-                        onTap: _controller.reset,
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
+                      const Spacer(),
+                      SizedBox(
+                        width: 192,
                         child: _SpeedPresetSegmentedControl(
                           activePreset: activePreset,
                           onSelected: (preset) =>
@@ -514,12 +528,54 @@ class _TeleprompterViewState extends ConsumerState<TeleprompterView>
                         ),
                       ),
                     ],
-                  );
-                },
-              ),
-            ),
-        ],
+                  )
+                : AnimatedBuilder(
+                    animation: _controller,
+                    builder: (context, _) {
+                      return Row(
+                        children: [
+                          _ControlCircleButton(
+                            icon: _controller.isPlaying
+                                ? Icons.pause_rounded
+                                : Icons.play_arrow_rounded,
+                            tooltip: _controller.isPlaying ? 'Pause' : 'Play',
+                            filled: true,
+                            onTap: _controller.togglePlayPause,
+                          ),
+                          const SizedBox(width: 8),
+                          _ControlCircleButton(
+                            icon: Icons.replay_rounded,
+                            tooltip: 'Reset',
+                            filled: false,
+                            onTap: _controller.reset,
+                          ),
+                          const SizedBox(width: 12),
+                          Expanded(
+                            child: _SpeedPresetSegmentedControl(
+                              activePreset: activePreset,
+                              onSelected: (preset) =>
+                                  _applySpeed(preset.pixelsPerSecond),
+                            ),
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+          ),
+      ],
+    );
+
+    if (!widget.usePanelBackground) {
+      return bodyContent;
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        color: AppTheme.background.withValues(alpha: settings.panelOpacity),
+        borderRadius: BorderRadius.circular(widget.borderRadius),
       ),
+      clipBehavior: Clip.antiAlias,
+      child: bodyContent,
     );
   }
 }

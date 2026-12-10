@@ -1,5 +1,6 @@
 import 'dart:io';
 
+import 'package:camera/camera.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:google_fonts/google_fonts.dart';
@@ -7,9 +8,17 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:promptly/main.dart';
+import 'package:promptly/models/recording.dart';
 import 'package:promptly/models/script.dart';
+import 'package:promptly/models/teleprompter_settings.dart';
+import 'package:promptly/providers/recording_provider.dart';
 import 'package:promptly/providers/script_provider.dart';
+import 'package:promptly/providers/teleprompter_settings_provider.dart';
+import 'package:promptly/screens/record_video_screen.dart';
+import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
+import 'package:promptly/services/teleprompter_settings_repository.dart';
+import 'package:promptly/services/video_camera_backend.dart';
 
 class _InMemoryScriptRepository implements ScriptRepository {
   _InMemoryScriptRepository([List<Script> initial = const []]) {
@@ -32,6 +41,87 @@ class _InMemoryScriptRepository implements ScriptRepository {
   Future<void> delete(String id) async {
     _items.remove(id);
   }
+}
+
+class _InMemorySettingsRepository implements TeleprompterSettingsRepository {
+  TeleprompterSettings _current = const TeleprompterSettings();
+
+  @override
+  TeleprompterSettings load() => _current;
+
+  @override
+  Future<void> save(TeleprompterSettings settings) async => _current = settings;
+}
+
+class _InMemoryRecordingRepository implements RecordingRepository {
+  @override
+  List<Recording> getAll() => const [];
+
+  @override
+  Future<void> save(Recording recording) async {}
+
+  @override
+  Future<void> delete(String id) async {}
+}
+
+class _StubVideoCameraBackend implements VideoCameraBackend {
+  @override
+  Future<MediaPermissionStatus> requestPermissions() async =>
+      MediaPermissionStatus.granted;
+
+  @override
+  Future<void> openAppSettingsPage() async {}
+
+  @override
+  Future<void> enableWakelockPortrait() async {}
+
+  @override
+  Future<void> restoreSystemUi() async {}
+
+  @override
+  Future<List<CameraDescription>> getAvailableCameras() async => const [
+        CameraDescription(
+          name: 'front',
+          lensDirection: CameraLensDirection.front,
+          sensorOrientation: 270,
+        ),
+      ];
+
+  @override
+  Future<Size?> initializeCamera({
+    required CameraDescription description,
+    required ResolutionPreset preset,
+    int? fps,
+  }) async =>
+      const Size(1920, 1080);
+
+  @override
+  Future<void> disposeCamera() async {}
+
+  @override
+  Future<double> getMinZoomLevel() async => 1.0;
+
+  @override
+  Future<double> getMaxZoomLevel() async => 1.0;
+
+  @override
+  Future<void> setZoomLevel(double zoom) async {}
+
+  @override
+  Future<void> startVideoRecording() async {}
+
+  @override
+  Future<String> stopVideoRecording() async => '/tmp/video.mp4';
+
+  @override
+  Future<SavedVideoFiles> persistRecording({
+    required String tempPath,
+    required String id,
+  }) async =>
+      SavedVideoFiles(videoPath: '/docs/recordings/vid_$id.mp4');
+
+  @override
+  Widget buildPreview() => const ColoredBox(color: Colors.black);
 }
 
 void main() {
@@ -110,6 +200,12 @@ void main() {
       ProviderScope(
         overrides: [
           scriptRepositoryProvider.overrideWithValue(repo),
+          teleprompterSettingsRepositoryProvider
+              .overrideWithValue(_InMemorySettingsRepository()),
+          recordingRepositoryProvider
+              .overrideWithValue(_InMemoryRecordingRepository()),
+          videoCameraBackendFactoryProvider
+              .overrideWithValue(_StubVideoCameraBackend.new),
         ],
         child: const PromptlyApp(),
       ),
@@ -190,7 +286,7 @@ void main() {
     await tester.tap(find.text('Updated Hook').last);
     await tester.pumpAndSettle();
 
-    expect(find.text('Record video'), findsOneWidget);
-    expect(find.text('Script: Updated Hook'), findsOneWidget);
+    expect(find.byType(RecordVideoScreen), findsOneWidget);
+    expect(find.text('Opening Hook\nWelcome to the channel.'), findsOneWidget);
   });
 }
