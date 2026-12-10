@@ -13,7 +13,7 @@ import 'package:promptly/models/teleprompter_settings.dart';
 import 'package:promptly/providers/recording_provider.dart';
 import 'package:promptly/providers/script_provider.dart';
 import 'package:promptly/providers/teleprompter_settings_provider.dart';
-import 'package:promptly/screens/teleprompter_demo_screen.dart';
+import 'package:promptly/screens/settings_screen.dart';
 import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
 import 'package:promptly/services/teleprompter_settings_repository.dart';
@@ -234,24 +234,15 @@ void main() {
     expect(scriptRepo.getAll().first.body, 'Edited script content');
   });
 
-  testWidgets('ScriptDetailScreen Preview button opens TeleprompterDemoScreen',
+  testWidgets('Settings gear opens SettingsScreen and persists defaults',
       (WidgetTester tester) async {
-    final now = DateTime(2026, 12, 10);
-    final scriptRepo = _InMemoryScriptRepository([
-      Script(
-        id: 's1',
-        title: 'Demo Script',
-        body: 'First teleprompter paragraph.\nSecond teleprompter paragraph.',
-        createdAt: now,
-        updatedAt: now,
-      ),
-    ]);
     final settingsRepo = _InMemorySettingsRepository();
 
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
-          scriptRepositoryProvider.overrideWithValue(scriptRepo),
+          scriptRepositoryProvider
+              .overrideWithValue(_InMemoryScriptRepository()),
           teleprompterSettingsRepositoryProvider
               .overrideWithValue(settingsRepo),
           recordingRepositoryProvider
@@ -262,15 +253,31 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    await tester.tap(find.text('Demo Script'));
+    await tester.tap(find.byTooltip('Settings'));
     await tester.pumpAndSettle();
 
-    expect(find.text('Preview'), findsOneWidget);
-    await tester.tap(find.text('Preview'));
+    expect(find.byType(SettingsScreen), findsOneWidget);
+    expect(find.text('Default speed'), findsOneWidget);
+    expect(find.text('Default font size'), findsOneWidget);
+
+    await tester.tap(find.text('Fast'));
+    await tester.pumpAndSettle();
+    expect(settingsRepo.current.speed, 70.0);
+
+    await tester.scrollUntilVisible(find.text('60 fps'), 300);
+    await tester.ensureVisible(find.text('60 fps'));
     await tester.pumpAndSettle();
 
-    expect(find.byType(TeleprompterDemoScreen), findsOneWidget);
-    expect(find.byType(TeleprompterView), findsOneWidget);
-    expect(find.text('Edit text'), findsOneWidget);
+    await tester.tap(find.text('Back'));
+    await tester.tap(find.text('4K'));
+    await tester.tap(find.text('60 fps'));
+    await tester.pumpAndSettle();
+
+    expect(settingsRepo.current.defaultCameraFront, isFalse);
+    expect(settingsRepo.current.defaultVideoResolution, '4K');
+    expect(settingsRepo.current.defaultVideoFps, 60);
+
+    await tester.scrollUntilVisible(find.text('Version 1.0.0'), 200);
+    expect(find.text('Version 1.0.0'), findsOneWidget);
   });
 }

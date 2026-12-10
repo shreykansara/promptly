@@ -137,23 +137,36 @@ class PlatformAudioRecorderBackend implements AudioRecorderBackend {
       throw StateError('Audio recorder returned no output path.');
     }
 
-    final docsDir = await getApplicationDocumentsDirectory();
-    final recordingsDir = Directory('${docsDir.path}/recordings');
-    if (!await recordingsDir.exists()) {
-      await recordingsDir.create(recursive: true);
+    final source = File(recordedPath);
+    if (!source.existsSync() || source.lengthSync() == 0) {
+      throw StateError('Audio recording was interrupted or empty.');
     }
 
-    final targetPath = '${recordingsDir.path}/aud_$id.m4a';
-    final source = File(recordedPath);
     try {
-      await source.rename(targetPath);
-    } catch (_) {
-      await source.copy(targetPath);
-      if (await source.exists()) {
-        await source.delete();
+      final docsDir = await getApplicationDocumentsDirectory();
+      final recordingsDir = Directory('${docsDir.path}/recordings');
+      if (!await recordingsDir.exists()) {
+        await recordingsDir.create(recursive: true);
       }
+
+      final targetPath = '${recordingsDir.path}/aud_$id.m4a';
+      try {
+        await source.rename(targetPath);
+      } catch (_) {
+        await source.copy(targetPath);
+        if (await source.exists()) {
+          await source.delete();
+        }
+      }
+
+      final savedFile = File(targetPath);
+      if (!savedFile.existsSync() || savedFile.lengthSync() == 0) {
+        throw const FileSystemException('Saved audio file is empty');
+      }
+      return targetPath;
+    } on FileSystemException {
+      throw StateError('Not enough storage space to save this recording.');
     }
-    return targetPath;
   }
 
   @override

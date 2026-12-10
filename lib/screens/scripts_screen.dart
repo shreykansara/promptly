@@ -8,6 +8,7 @@ import '../widgets/script_card.dart';
 import 'all_scripts_screen.dart';
 import 'script_detail_screen.dart';
 import 'script_editor_screen.dart';
+import 'settings_screen.dart';
 
 /// Scripts home tab with hero card and horizontally scrolling Recent scripts.
 class ScriptsScreen extends ConsumerWidget {
@@ -28,8 +29,10 @@ class ScriptsScreen extends ConsumerWidget {
             children: [
               _TopBar(
                 onSettingsTap: () {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(content: Text('Settings coming soon')),
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const SettingsScreen(),
+                    ),
                   );
                 },
               ),
@@ -167,14 +170,14 @@ class _TopBar extends StatelessWidget {
               Container(
                 width: 28,
                 height: 28,
+                padding: const EdgeInsets.all(4),
                 decoration: BoxDecoration(
-                  color: AppTheme.accentOrange.withValues(alpha: 0.16),
+                  color: AppTheme.surfaceCard,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Icon(
-                  Icons.auto_stories_rounded,
-                  size: 16,
-                  color: AppTheme.accentOrange,
+                child: Image.asset(
+                  'assets/icon/promptly_splash.png',
+                  fit: BoxFit.contain,
                 ),
               ),
               const SizedBox(width: 8),

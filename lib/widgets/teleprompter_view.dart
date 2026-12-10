@@ -245,7 +245,9 @@ class _TeleprompterViewState extends ConsumerState<TeleprompterView>
   }
 
   void _syncTickerState() {
-    if (_controller.isPlaying && !_isScrubbing) {
+    if (_controller.isPlaying &&
+        !_isScrubbing &&
+        _displayText.trim().isNotEmpty) {
       if (!_ticker.isActive) {
         _lastTickElapsed = Duration.zero;
         _preciseOffset =
@@ -253,6 +255,9 @@ class _TeleprompterViewState extends ConsumerState<TeleprompterView>
         _ticker.start();
       }
     } else {
+      if (_controller.isPlaying && _displayText.trim().isEmpty) {
+        _controller.pause();
+      }
       if (_ticker.isActive) {
         _ticker.stop();
       }

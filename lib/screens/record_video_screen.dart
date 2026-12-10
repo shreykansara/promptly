@@ -71,6 +71,12 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    final defaults = ref.read(teleprompterSettingsProvider);
+    _selectedFps = defaults.defaultVideoFps;
+    _selectedResolution = VideoResolutionOption.values.firstWhere(
+      (opt) => opt.label == defaults.defaultVideoResolution,
+      orElse: () => VideoResolutionOption.fhd1080,
+    );
     _backend = widget.backend ?? ref.read(videoCameraBackendFactoryProvider)();
     unawaited(_backend.enableWakelockPortrait());
     unawaited(_setupPermissionsAndCamera());
@@ -82,6 +88,9 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
     _countdownTimer?.cancel();
     _recordingUiTimer?.cancel();
     _teleprompterController.dispose();
+    if (_isRecording && !_isStopping) {
+      unawaited(_backend.stopVideoRecording().catchError((_) => ''));
+    }
     unawaited(_backend.disposeCamera());
     unawaited(_backend.restoreSystemUi());
     super.dispose();
@@ -91,14 +100,22 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (_permissionStatus != MediaPermissionStatus.granted) return;
 
-    if (state == AppLifecycleState.inactive ||
-        state == AppLifecycleState.paused) {
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_countdownRemaining > 0) {
+        _cancelCountdown();
+      }
       if (_isRecording) {
-        unawaited(_stopRecording());
+        unawaited(_stopRecording().whenComplete(() {
+          if (mounted) unawaited(_backend.disposeCamera());
+        }));
       } else {
         unawaited(_backend.disposeCamera());
       }
-    } else if (state == AppLifecycleState.resumed && _cameras.isNotEmpty) {
+    } else if (state == AppLifecycleState.resumed &&
+        _cameras.isNotEmpty &&
+        !_isRecording &&
+        !_isStopping) {
       unawaited(_initializeSelectedCamera());
     }
   }
@@ -129,12 +146,16 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
         return;
       }
 
-      // Default to front camera when available.
-      final frontIndex = cameras.indexWhere(
-        (c) => c.lensDirection == CameraLensDirection.front,
+      final preferFront =
+          ref.read(teleprompterSettingsProvider).defaultCameraFront;
+      final desiredDirection = preferFront
+          ? CameraLensDirection.front
+          : CameraLensDirection.back;
+      final preferredIndex = cameras.indexWhere(
+        (c) => c.lensDirection == desiredDirection,
       );
       _cameras = cameras;
-      _selectedCameraIndex = frontIndex >= 0 ? frontIndex : 0;
+      _selectedCameraIndex = preferredIndex >= 0 ? preferredIndex : 0;
 
       await _initializeSelectedCamera();
     } catch (e) {
@@ -183,8 +204,8 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
         final supported = _resolutionsFromPreviewSize(probeSize);
         _supportedResolutionsByCamera[camera.name] = supported;
 
-        final preferred = supported.contains(VideoResolutionOption.fhd1080)
-            ? VideoResolutionOption.fhd1080
+        final preferred = supported.contains(_selectedResolution)
+            ? _selectedResolution
             : supported.last;
         _selectedResolution = preferred;
 
@@ -193,7 +214,9 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
             ? 0
             : math.min(probeSize.width, probeSize.height);
         final needsReinit =
-            preferred == VideoResolutionOption.fhd1080 && probeShortSide >= 2160;
+            preferred != VideoResolutionOption.uhd4k && probeShortSide >= 2160 ||
+                (preferred == VideoResolutionOption.hd720 &&
+                    probeShortSide >= 1080);
         if (needsReinit) {
           await _backend.initializeCamera(
             description: camera,

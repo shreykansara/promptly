@@ -193,21 +193,36 @@ class PlatformVideoCameraBackend implements VideoCameraBackend {
     required String tempPath,
     required String id,
   }) async {
-    final docsDir = await getApplicationDocumentsDirectory();
-    final recordingsDir = Directory('${docsDir.path}/recordings');
-    if (!await recordingsDir.exists()) {
-      await recordingsDir.create(recursive: true);
+    final sourceFile = File(tempPath);
+    if (!sourceFile.existsSync() || sourceFile.lengthSync() == 0) {
+      throw StateError('Recorded video was interrupted or empty.');
     }
 
-    final targetVideoPath = '${recordingsDir.path}/vid_$id.mp4';
-    final sourceFile = File(tempPath);
+    late final Directory recordingsDir;
+    late final String targetVideoPath;
     try {
-      await sourceFile.rename(targetVideoPath);
-    } catch (_) {
-      await sourceFile.copy(targetVideoPath);
-      if (await sourceFile.exists()) {
-        await sourceFile.delete();
+      final docsDir = await getApplicationDocumentsDirectory();
+      recordingsDir = Directory('${docsDir.path}/recordings');
+      if (!await recordingsDir.exists()) {
+        await recordingsDir.create(recursive: true);
       }
+
+      targetVideoPath = '${recordingsDir.path}/vid_$id.mp4';
+      try {
+        await sourceFile.rename(targetVideoPath);
+      } catch (_) {
+        await sourceFile.copy(targetVideoPath);
+        if (await sourceFile.exists()) {
+          await sourceFile.delete();
+        }
+      }
+
+      final savedFile = File(targetVideoPath);
+      if (!savedFile.existsSync() || savedFile.lengthSync() == 0) {
+        throw const FileSystemException('Saved video file is empty');
+      }
+    } on FileSystemException {
+      throw StateError('Not enough storage space to save this recording.');
     }
 
     String? thumbnailPath;

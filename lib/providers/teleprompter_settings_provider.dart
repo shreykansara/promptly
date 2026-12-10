@@ -10,7 +10,7 @@ final teleprompterSettingsRepositoryProvider =
   (ref) => HiveTeleprompterSettingsRepository(StorageService.settingsBox),
 );
 
-/// Manages persisted teleprompter settings.
+/// Manages persisted teleprompter and recording default settings.
 class TeleprompterSettingsNotifier extends Notifier<TeleprompterSettings> {
   @override
   TeleprompterSettings build() {
@@ -39,6 +39,15 @@ class TeleprompterSettingsNotifier extends Notifier<TeleprompterSettings> {
       _update(state.copyWith(countdownSeconds: seconds));
 
   Future<void> setSpeed(double speed) => _update(state.copyWith(speed: speed));
+
+  Future<void> setDefaultCameraFront(bool front) =>
+      _update(state.copyWith(defaultCameraFront: front));
+
+  Future<void> setDefaultVideoResolution(String resolution) =>
+      _update(state.copyWith(defaultVideoResolution: resolution));
+
+  Future<void> setDefaultVideoFps(int fps) =>
+      _update(state.copyWith(defaultVideoFps: fps));
 }
 
 /// Provides reactive, persisted [TeleprompterSettings].

@@ -96,6 +96,10 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
     unawaited(_ampSub?.cancel());
     unawaited(_previewSub?.cancel());
     _teleprompterController.dispose();
+    if (_isRecording && !_isStopping) {
+      final id = '${DateTime.now().microsecondsSinceEpoch}';
+      unawaited(_backend.stopRecording(id).catchError((_) => ''));
+    }
     unawaited(_backend.dispose());
     unawaited(_backend.restoreSystemUi());
     super.dispose();
@@ -103,10 +107,14 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if ((state == AppLifecycleState.inactive ||
-            state == AppLifecycleState.paused) &&
-        _isRecording) {
-      unawaited(_stopRecording());
+    if (state == AppLifecycleState.paused ||
+        state == AppLifecycleState.detached) {
+      if (_countdownRemaining > 0) {
+        _cancelCountdown();
+      }
+      if (_isRecording) {
+        unawaited(_stopRecording());
+      }
     }
   }
 

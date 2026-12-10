@@ -15,7 +15,7 @@ enum TeleprompterSpeedPreset {
   final double pixelsPerSecond;
 }
 
-/// Persisted user preferences for the teleprompter overlay and playback.
+/// Persisted user preferences for the teleprompter overlay, camera, and playback.
 class TeleprompterSettings {
   const TeleprompterSettings({
     this.fontSize = defaultFontSize,
@@ -24,6 +24,9 @@ class TeleprompterSettings {
     this.mirrorMode = false,
     this.countdownSeconds = defaultCountdownSeconds,
     this.speed = defaultSpeed,
+    this.defaultCameraFront = true,
+    this.defaultVideoResolution = defaultResolutionLabel,
+    this.defaultVideoFps = defaultFps,
   });
 
   static const double minFontSize = 20.0;
@@ -44,12 +47,20 @@ class TeleprompterSettings {
   static const double maxSpeed = 120.0;
   static const double defaultSpeed = 45.0;
 
+  static const String defaultResolutionLabel = '1080p';
+  static const int defaultFps = 30;
+  static const List<String> resolutionLabels = ['720p', '1080p', '4K'];
+  static const List<int> fpsOptions = [24, 30, 60];
+
   final double fontSize;
   final double lineHeight;
   final double panelOpacity;
   final bool mirrorMode;
   final int countdownSeconds;
   final double speed;
+  final bool defaultCameraFront;
+  final String defaultVideoResolution;
+  final int defaultVideoFps;
 
   /// Matching speed preset if [speed] is within tolerance of a preset value.
   TeleprompterSpeedPreset? get activePreset {
@@ -69,8 +80,13 @@ class TeleprompterSettings {
     bool? mirrorMode,
     int? countdownSeconds,
     double? speed,
+    bool? defaultCameraFront,
+    String? defaultVideoResolution,
+    int? defaultVideoFps,
   }) {
     final nextCountdown = countdownSeconds ?? this.countdownSeconds;
+    final nextRes = defaultVideoResolution ?? this.defaultVideoResolution;
+    final nextFps = defaultVideoFps ?? this.defaultVideoFps;
     return TeleprompterSettings(
       fontSize: (fontSize ?? this.fontSize).clamp(minFontSize, maxFontSize),
       lineHeight:
@@ -82,6 +98,11 @@ class TeleprompterSettings {
           ? nextCountdown
           : defaultCountdownSeconds,
       speed: (speed ?? this.speed).clamp(minSpeed, maxSpeed),
+      defaultCameraFront: defaultCameraFront ?? this.defaultCameraFront,
+      defaultVideoResolution: resolutionLabels.contains(nextRes)
+          ? nextRes
+          : defaultResolutionLabel,
+      defaultVideoFps: fpsOptions.contains(nextFps) ? nextFps : defaultFps,
     );
   }
 }
@@ -97,6 +118,8 @@ class TeleprompterSettingsAdapter extends TypeAdapter<TeleprompterSettings> {
     final fields = <int, dynamic>{
       for (var i = 0; i < numOfFields; i++) reader.readByte(): reader.read(),
     };
+    final res = fields[7] as String?;
+    final fps = fields[8] as int?;
     return TeleprompterSettings(
       fontSize: (fields[0] as num?)?.toDouble() ??
           TeleprompterSettings.defaultFontSize,
@@ -109,13 +132,22 @@ class TeleprompterSettingsAdapter extends TypeAdapter<TeleprompterSettings> {
           TeleprompterSettings.defaultCountdownSeconds,
       speed:
           (fields[5] as num?)?.toDouble() ?? TeleprompterSettings.defaultSpeed,
+      defaultCameraFront: (fields[6] as bool?) ?? true,
+      defaultVideoResolution:
+          (res != null && TeleprompterSettings.resolutionLabels.contains(res))
+              ? res
+              : TeleprompterSettings.defaultResolutionLabel,
+      defaultVideoFps:
+          (fps != null && TeleprompterSettings.fpsOptions.contains(fps))
+              ? fps
+              : TeleprompterSettings.defaultFps,
     );
   }
 
   @override
   void write(BinaryWriter writer, TeleprompterSettings obj) {
     writer
-      ..writeByte(6)
+      ..writeByte(9)
       ..writeByte(0)
       ..write(obj.fontSize)
       ..writeByte(1)
@@ -127,6 +159,12 @@ class TeleprompterSettingsAdapter extends TypeAdapter<TeleprompterSettings> {
       ..writeByte(4)
       ..write(obj.countdownSeconds)
       ..writeByte(5)
-      ..write(obj.speed);
+      ..write(obj.speed)
+      ..writeByte(6)
+      ..write(obj.defaultCameraFront)
+      ..writeByte(7)
+      ..write(obj.defaultVideoResolution)
+      ..writeByte(8)
+      ..write(obj.defaultVideoFps);
   }
 }
