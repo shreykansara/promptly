@@ -8,9 +8,11 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:promptly/main.dart';
+import 'package:promptly/models/overlay_payload.dart';
 import 'package:promptly/models/recording.dart';
 import 'package:promptly/models/script.dart';
 import 'package:promptly/models/teleprompter_settings.dart';
+import 'package:promptly/providers/float_provider.dart';
 import 'package:promptly/providers/navigation_provider.dart';
 import 'package:promptly/providers/recording_provider.dart';
 import 'package:promptly/providers/script_provider.dart';
@@ -19,6 +21,7 @@ import 'package:promptly/screens/float_teleprompter_screen.dart';
 import 'package:promptly/screens/record_audio_screen.dart';
 import 'package:promptly/screens/record_video_screen.dart';
 import 'package:promptly/services/audio_recorder_backend.dart';
+import 'package:promptly/services/float_overlay_backend.dart';
 import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
 import 'package:promptly/services/teleprompter_settings_repository.dart';
@@ -208,6 +211,35 @@ class _StubAudioRecorderBackend implements AudioRecorderBackend {
   Future<void> dispose() async {}
 }
 
+class _StubFloatOverlayBackend implements FloatOverlayBackend {
+  @override
+  Future<bool> isOverlayPermissionGranted() async => true;
+
+  @override
+  Future<bool> requestOverlayPermission() async => true;
+
+  @override
+  Future<bool> isOverlayActive() async => false;
+
+  @override
+  Future<void> startOverlay({
+    required OverlayPayload payload,
+    required double devicePixelRatio,
+  }) async {}
+
+  @override
+  Future<void> sharePayload(OverlayPayload payload) async {}
+
+  @override
+  Future<void> closeOverlay() async {}
+
+  @override
+  Future<List<QuickFloatApp>> getInstalledQuickApps() async => const [];
+
+  @override
+  Future<bool> launchQuickApp(QuickFloatApp app) async => true;
+}
+
 void main() {
   setUpAll(() {
     GoogleFonts.config.allowRuntimeFetching = false;
@@ -271,6 +303,10 @@ void main() {
           scriptRepositoryProvider
               .overrideWithValue(_InMemoryScriptRepository()),
           videoCameraBackendFactoryProvider.overrideWithValue(() => backend),
+          audioRecorderBackendFactoryProvider
+              .overrideWithValue(_StubAudioRecorderBackend.new),
+          floatOverlayBackendProvider
+              .overrideWithValue(_StubFloatOverlayBackend()),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
@@ -311,6 +347,10 @@ void main() {
               .overrideWithValue(settingsRepo),
           recordingRepositoryProvider.overrideWithValue(recordingRepo),
           videoCameraBackendFactoryProvider.overrideWithValue(() => backend),
+          audioRecorderBackendFactoryProvider
+              .overrideWithValue(_StubAudioRecorderBackend.new),
+          floatOverlayBackendProvider
+              .overrideWithValue(_StubFloatOverlayBackend()),
         ],
         child: const PromptlyApp(),
       ),
@@ -432,6 +472,10 @@ void main() {
           scriptRepositoryProvider
               .overrideWithValue(_InMemoryScriptRepository()),
           videoCameraBackendFactoryProvider.overrideWithValue(() => backend),
+          audioRecorderBackendFactoryProvider
+              .overrideWithValue(_StubAudioRecorderBackend.new),
+          floatOverlayBackendProvider
+              .overrideWithValue(_StubFloatOverlayBackend()),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
