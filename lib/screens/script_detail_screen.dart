@@ -6,6 +6,7 @@ import '../theme/app_theme.dart';
 import '../widgets/record_options_sheet.dart';
 import '../widgets/script_actions.dart';
 import 'script_editor_screen.dart';
+import 'teleprompter_demo_screen.dart';
 
 /// Displays the full text of a script with Edit and Record actions.
 class ScriptDetailScreen extends ConsumerWidget {
@@ -51,6 +52,20 @@ class ScriptDetailScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(
         actions: [
+          TextButton.icon(
+            onPressed: () {
+              Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => TeleprompterDemoScreen(script: script),
+                ),
+              );
+            },
+            icon: const Icon(Icons.play_circle_outline_rounded, size: 18),
+            label: const Text('Preview'),
+            style: TextButton.styleFrom(
+              foregroundColor: AppTheme.textPrimary,
+            ),
+          ),
           Padding(
             padding: const EdgeInsets.only(right: 12),
             child: TextButton.icon(
