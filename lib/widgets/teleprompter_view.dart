@@ -504,30 +504,44 @@ class _TeleprompterViewState extends ConsumerState<TeleprompterView>
               isRecordingMode ? 8 : 14,
             ),
             child: isRecordingMode
-                ? Row(
-                    children: [
-                      _EditTextPill(onTap: _openEditTextSheet),
-                      const SizedBox(width: 4),
-                      IconButton(
-                        onPressed: () => TeleprompterSettingsSheet.show(context),
-                        tooltip: 'Teleprompter settings',
-                        visualDensity: VisualDensity.compact,
-                        icon: const Icon(
-                          Icons.tune_rounded,
-                          size: 18,
-                          color: AppTheme.textSecondary,
-                        ),
+                ? Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppTheme.surfaceCard.withValues(alpha: 0.9),
+                      borderRadius: BorderRadius.circular(20),
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.08),
                       ),
-                      const Spacer(),
-                      SizedBox(
-                        width: 192,
-                        child: _SpeedPresetSegmentedControl(
-                          activePreset: activePreset,
-                          onSelected: (preset) =>
-                              _applySpeed(preset.pixelsPerSecond),
+                    ),
+                    child: Row(
+                      children: [
+                        _EditTextPill(onTap: _openEditTextSheet),
+                        const SizedBox(width: 4),
+                        IconButton(
+                          onPressed: () =>
+                              TeleprompterSettingsSheet.show(context),
+                          tooltip: 'Teleprompter settings',
+                          visualDensity: VisualDensity.compact,
+                          icon: const Icon(
+                            Icons.tune_rounded,
+                            size: 18,
+                            color: AppTheme.textSecondary,
+                          ),
                         ),
-                      ),
-                    ],
+                        const Spacer(),
+                        SizedBox(
+                          width: 184,
+                          child: _SpeedPresetSegmentedControl(
+                            activePreset: activePreset,
+                            onSelected: (preset) =>
+                                _applySpeed(preset.pixelsPerSecond),
+                          ),
+                        ),
+                      ],
+                    ),
                   )
                 : AnimatedBuilder(
                     animation: _controller,

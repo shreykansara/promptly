@@ -7,11 +7,14 @@ import 'package:hive_flutter/hive_flutter.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'package:promptly/main.dart';
+import 'package:promptly/models/recording.dart';
 import 'package:promptly/models/script.dart';
 import 'package:promptly/models/teleprompter_settings.dart';
+import 'package:promptly/providers/recording_provider.dart';
 import 'package:promptly/providers/script_provider.dart';
 import 'package:promptly/providers/teleprompter_settings_provider.dart';
 import 'package:promptly/screens/teleprompter_demo_screen.dart';
+import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
 import 'package:promptly/services/teleprompter_settings_repository.dart';
 import 'package:promptly/theme/app_theme.dart';
@@ -50,6 +53,17 @@ class _InMemorySettingsRepository implements TeleprompterSettingsRepository {
   Future<void> save(TeleprompterSettings settings) async {
     current = settings;
   }
+}
+
+class _InMemoryRecordingRepository implements RecordingRepository {
+  @override
+  List<Recording> getAll() => const [];
+
+  @override
+  Future<void> save(Recording recording) async {}
+
+  @override
+  Future<void> delete(String id) async {}
 }
 
 void main() {
@@ -150,6 +164,8 @@ void main() {
           scriptRepositoryProvider.overrideWithValue(scriptRepo),
           teleprompterSettingsRepositoryProvider
               .overrideWithValue(settingsRepo),
+          recordingRepositoryProvider
+              .overrideWithValue(_InMemoryRecordingRepository()),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
@@ -238,6 +254,8 @@ void main() {
           scriptRepositoryProvider.overrideWithValue(scriptRepo),
           teleprompterSettingsRepositoryProvider
               .overrideWithValue(settingsRepo),
+          recordingRepositoryProvider
+              .overrideWithValue(_InMemoryRecordingRepository()),
         ],
         child: const PromptlyApp(),
       ),

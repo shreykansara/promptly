@@ -270,7 +270,7 @@ class LastRecordingThumbnail extends StatelessWidget {
   }
 }
 
-/// Friendly screen explaining why camera & microphone permissions are needed.
+/// Friendly screen explaining why camera and/or microphone permissions are needed.
 class MediaPermissionDeniedView extends StatelessWidget {
   const MediaPermissionDeniedView({
     super.key,
@@ -278,12 +278,19 @@ class MediaPermissionDeniedView extends StatelessWidget {
     required this.onBack,
     required this.onRetry,
     required this.onOpenSettings,
+    this.icon = Icons.videocam_off_rounded,
+    this.title = 'Camera & microphone access needed',
+    this.description =
+        'Promptly needs permission to use your camera and microphone so you can record videos while reading your script.',
   });
 
   final bool permanentlyDenied;
   final VoidCallback onBack;
   final VoidCallback onRetry;
   final VoidCallback onOpenSettings;
+  final IconData icon;
+  final String title;
+  final String description;
 
   @override
   Widget build(BuildContext context) {
@@ -316,15 +323,15 @@ class MediaPermissionDeniedView extends StatelessWidget {
                     color: AppTheme.accentOrange.withValues(alpha: 0.16),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.videocam_off_rounded,
+                  child: Icon(
+                    icon,
                     size: 30,
                     color: AppTheme.accentOrange,
                   ),
                 ),
                 const SizedBox(height: 18),
                 Text(
-                  'Camera & microphone access needed',
+                  title,
                   textAlign: TextAlign.center,
                   style: textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.w700,
@@ -332,7 +339,7 @@ class MediaPermissionDeniedView extends StatelessWidget {
                 ),
                 const SizedBox(height: 10),
                 Text(
-                  'Promptly needs permission to use your camera and microphone so you can record videos while reading your script.',
+                  description,
                   textAlign: TextAlign.center,
                   style: textTheme.bodyMedium?.copyWith(
                     color: AppTheme.textSecondary,

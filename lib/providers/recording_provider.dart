@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/recording.dart';
+import '../services/audio_recorder_backend.dart';
+import '../services/recording_library_service.dart';
 import '../services/recording_repository.dart';
 import '../services/storage_service.dart';
 import '../services/video_camera_backend.dart';
@@ -9,6 +11,17 @@ import '../services/video_camera_backend.dart';
 final videoCameraBackendFactoryProvider =
     Provider<VideoCameraBackend Function()>(
   (ref) => PlatformVideoCameraBackend.new,
+);
+
+/// Factory providing an [AudioRecorderBackend] instance for [RecordAudioScreen].
+final audioRecorderBackendFactoryProvider =
+    Provider<AudioRecorderBackend Function()>(
+  (ref) => PlatformAudioRecorderBackend.new,
+);
+
+/// Provides share/gallery/file-cleanup operations for saved recordings.
+final recordingLibraryServiceProvider = Provider<RecordingLibraryService>(
+  (ref) => const PlatformRecordingLibraryService(),
 );
 
 /// Provides the persistence backend for recordings.
@@ -36,9 +49,30 @@ class RecordingsNotifier extends Notifier<List<Recording>> {
     state = _sorted([...state, recording]);
   }
 
-  /// Removes recording metadata with [id].
+  /// Renames the recording matching [id].
+  Future<void> renameRecording(String id, String newTitle) async {
+    final trimmed = newTitle.trim();
+    if (trimmed.isEmpty) return;
+    final target = state.where((r) => r.id == id).firstOrNull;
+    if (target == null) return;
+
+    final updated = target.copyWith(scriptTitle: trimmed);
+    await ref.read(recordingRepositoryProvider).save(updated);
+    state = _sorted([
+      for (final item in state)
+        if (item.id == id) updated else item,
+    ]);
+  }
+
+  /// Removes recording metadata with [id] and deletes associated local files.
   Future<void> deleteRecording(String id) async {
+    final target = state.where((r) => r.id == id).firstOrNull;
     await ref.read(recordingRepositoryProvider).delete(id);
+    if (target != null) {
+      await ref
+          .read(recordingLibraryServiceProvider)
+          .deleteRecordingFiles(target);
+    }
     state = state.where((r) => r.id != id).toList();
   }
 }

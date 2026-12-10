@@ -27,6 +27,35 @@ class Recording {
   final RecordingType type;
 
   Duration get duration => Duration(milliseconds: durationMs);
+
+  /// Formats [duration] as `MM:SS`.
+  String get formattedDuration {
+    final totalSeconds = duration.inSeconds;
+    final minutes = (totalSeconds ~/ 60).toString().padLeft(2, '0');
+    final seconds = (totalSeconds % 60).toString().padLeft(2, '0');
+    return '$minutes:$seconds';
+  }
+
+  /// Creates a modified copy of this recording.
+  Recording copyWith({
+    String? id,
+    String? filePath,
+    String? scriptTitle,
+    int? durationMs,
+    DateTime? createdAt,
+    String? thumbnailPath,
+    RecordingType? type,
+  }) {
+    return Recording(
+      id: id ?? this.id,
+      filePath: filePath ?? this.filePath,
+      scriptTitle: scriptTitle ?? this.scriptTitle,
+      durationMs: durationMs ?? this.durationMs,
+      createdAt: createdAt ?? this.createdAt,
+      thumbnailPath: thumbnailPath ?? this.thumbnailPath,
+      type: type ?? this.type,
+    );
+  }
 }
 
 /// Manual Hive TypeAdapter for [Recording].
@@ -48,8 +77,8 @@ class RecordingAdapter extends TypeAdapter<Recording> {
       durationMs: fields[3] as int,
       createdAt: DateTime.fromMillisecondsSinceEpoch(fields[4] as int),
       thumbnailPath: fields[5] as String?,
-      type: RecordingType.values[
-          typeIndex.clamp(0, RecordingType.values.length - 1)],
+      type: RecordingType
+          .values[typeIndex.clamp(0, RecordingType.values.length - 1)],
     );
   }
 

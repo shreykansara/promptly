@@ -18,6 +18,7 @@ import 'package:promptly/providers/teleprompter_settings_provider.dart';
 import 'package:promptly/screens/float_teleprompter_screen.dart';
 import 'package:promptly/screens/record_audio_screen.dart';
 import 'package:promptly/screens/record_video_screen.dart';
+import 'package:promptly/services/audio_recorder_backend.dart';
 import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
 import 'package:promptly/services/teleprompter_settings_repository.dart';
@@ -169,6 +170,42 @@ class _FakeVideoCameraBackend implements VideoCameraBackend {
         key: Key('fake_camera_preview'),
         color: Color(0xFF101010),
       );
+}
+
+class _StubAudioRecorderBackend implements AudioRecorderBackend {
+  @override
+  Stream<double> get amplitudeStream => const Stream.empty();
+
+  @override
+  Stream<bool> get previewPlayingStream => const Stream.empty();
+
+  @override
+  Future<MediaPermissionStatus> requestMicrophonePermission() async =>
+      MediaPermissionStatus.granted;
+
+  @override
+  Future<void> openAppSettingsPage() async {}
+
+  @override
+  Future<void> enableWakelockPortrait() async {}
+
+  @override
+  Future<void> restoreSystemUi() async {}
+
+  @override
+  Future<void> startRecording(String id) async {}
+
+  @override
+  Future<String> stopRecording(String id) async => '/docs/recordings/aud_$id.m4a';
+
+  @override
+  Future<void> playPreview(String filePath) async {}
+
+  @override
+  Future<void> stopPreview() async {}
+
+  @override
+  Future<void> dispose() async {}
 }
 
 void main() {
@@ -419,6 +456,8 @@ void main() {
           scriptRepositoryProvider
               .overrideWithValue(_InMemoryScriptRepository()),
           videoCameraBackendFactoryProvider.overrideWithValue(() => backend),
+          audioRecorderBackendFactoryProvider
+              .overrideWithValue(_StubAudioRecorderBackend.new),
         ],
         child: MaterialApp(
           theme: AppTheme.dark,
