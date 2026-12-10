@@ -1,11 +1,11 @@
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
 
 import '../providers/navigation_provider.dart';
 import '../widgets/bottom_pill_nav_bar.dart';
 import '../widgets/record_options_sheet.dart';
-import 'record_audio_screen.dart';
-import 'record_video_screen.dart';
+import '../widgets/script_actions.dart';
+import '../widgets/script_picker_sheet.dart';
 import 'scripts_screen.dart';
 import 'videos_screen.dart';
 
@@ -27,13 +27,16 @@ class HomeShell extends ConsumerWidget {
     final option = await RecordOptionsSheet.show(context);
     if (!context.mounted || option == null) return;
 
-    final destination = switch (option) {
-      RecordOption.video => const RecordVideoScreen(),
-      RecordOption.audio => const RecordAudioScreen(),
-    };
+    final selectedScript = await ScriptPickerSheet.show(
+      context,
+      option: option,
+    );
+    if (!context.mounted || selectedScript == null) return;
 
-    await Navigator.of(context).push(
-      MaterialPageRoute<void>(builder: (_) => destination),
+    await navigateToRecordingScreen(
+      context,
+      option: option,
+      script: selectedScript,
     );
   }
 
