@@ -80,6 +80,9 @@ class _FakeFloatOverlayBackend implements FloatOverlayBackend {
   List<QuickFloatApp> installedApps;
 
   @override
+  Stream<bool> get onOverlayClosed => const Stream.empty();
+
+  @override
   Future<bool> isOverlayPermissionGranted() async => permissionGranted;
 
   @override

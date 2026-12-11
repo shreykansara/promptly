@@ -40,17 +40,25 @@ class _FloatTeleprompterScreenState
   bool _isPreviewCollapsed = false;
   bool _isStartingOverlay = false;
   List<QuickFloatApp> _quickApps = const [];
+  StreamSubscription<bool>? _overlayClosedSub;
 
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    _overlayClosedSub =
+        ref.read(floatOverlayBackendProvider).onOverlayClosed.listen((_) {
+      if (mounted) {
+        setState(() => _isOverlayActive = false);
+      }
+    });
     unawaited(_loadInitialState());
   }
 
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    unawaited(_overlayClosedSub?.cancel());
     _previewController.dispose();
     super.dispose();
   }

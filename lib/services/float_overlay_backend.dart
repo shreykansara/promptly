@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:permission_handler/permission_handler.dart';
 
 import '../models/overlay_payload.dart';
@@ -11,6 +12,7 @@ abstract class FloatOverlayBackend {
   Future<bool> isOverlayPermissionGranted();
   Future<bool> requestOverlayPermission();
   Future<bool> isOverlayActive();
+  Stream<bool> get onOverlayClosed;
 
   Future<void> startOverlay({
     required OverlayPayload payload,
@@ -30,6 +32,11 @@ class PlatformFloatOverlayBackend implements FloatOverlayBackend {
 
   static const int defaultWidthDp = 320;
   static const int defaultHeightDp = 250;
+
+  @override
+  Stream<bool> get onOverlayClosed => FlutterOverlayWindow.overlayListener
+      .where((msg) => msg is Map && msg['event'] == 'closed')
+      .map((_) => true);
 
   @override
   Future<bool> isOverlayPermissionGranted() =>
@@ -62,6 +69,12 @@ class PlatformFloatOverlayBackend implements FloatOverlayBackend {
       alignment: OverlayAlignment.topCenter,
       flag: OverlayFlag.defaultFlag,
       enableDrag: true,
+      dismissConfig: const OverlayDismissConfig(
+        backgroundColor: Color(0xCC2A221E),
+        activeBackgroundColor: Color(0xFFE05D5D),
+        iconColor: Colors.white,
+        bottomMargin: 44,
+      ),
       overlayTitle: 'Promptly is floating',
       overlayContent: 'Teleprompter overlay is active',
       visibility: NotificationVisibility.visibilityPublic,
@@ -88,7 +101,12 @@ class PlatformFloatOverlayBackend implements FloatOverlayBackend {
 
   @override
   Future<void> closeOverlay() async {
-    await FlutterOverlayWindow.closeOverlay();
+    try {
+      await FlutterOverlayWindow.closeOverlay();
+    } catch (_) {}
+    try {
+      await _channel.invokeMethod<bool>('forceStopOverlay');
+    } catch (_) {}
   }
 
   @override

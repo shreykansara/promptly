@@ -5,20 +5,26 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import androidx.core.app.NotificationCompat
 import io.flutter.embedding.android.FlutterActivity
 import io.flutter.embedding.engine.FlutterEngine
+import io.flutter.embedding.engine.FlutterEngineCache
 import io.flutter.plugin.common.MethodChannel
 
 class MainActivity : FlutterActivity() {
     companion object {
         private const val CHANNEL_NAME = "com.promptly.promptly/float"
+        private const val OVERLAY_NATIVE_CHANNEL = "com.promptly.promptly/overlay_native"
+        private const val OVERLAY_ENGINE_TAG = "myCachedEngine"
         private const val OVERLAY_CHANNEL_ID = "Overlay Channel"
         private const val OVERLAY_NOTIFICATION_ID = 4579
     }
+
+    private var overlayControlRegistered = false
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
@@ -38,7 +44,32 @@ class MainActivity : FlutterActivity() {
                         result.success(launchTargetApp(packageName, isCamera))
                     }
                     "attachOverlayStopNotification" -> {
+                        registerOverlayCloseChannel()
                         updateFloatingNotification()
+                        Handler(Looper.getMainLooper()).postDelayed({
+                            registerOverlayCloseChannel()
+                            updateFloatingNotification()
+                        }, 350L)
+                        result.success(true)
+                    }
+                    "forceStopOverlay" -> {
+                        OverlayStopReceiver.stopOverlayService(applicationContext)
+                        result.success(true)
+                    }
+                    else -> result.notImplemented()
+                }
+            }
+    }
+
+    private fun registerOverlayCloseChannel() {
+        val overlayEngine = FlutterEngineCache.getInstance().get(OVERLAY_ENGINE_TAG) ?: return
+        if (overlayControlRegistered) return
+        overlayControlRegistered = true
+        MethodChannel(overlayEngine.dartExecutor.binaryMessenger, OVERLAY_NATIVE_CHANNEL)
+            .setMethodCallHandler { call, result ->
+                when (call.method) {
+                    "closeOverlay" -> {
+                        OverlayStopReceiver.stopOverlayService(applicationContext)
                         result.success(true)
                     }
                     else -> result.notImplemented()

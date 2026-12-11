@@ -213,6 +213,9 @@ class _StubAudioRecorderBackend implements AudioRecorderBackend {
 
 class _StubFloatOverlayBackend implements FloatOverlayBackend {
   @override
+  Stream<bool> get onOverlayClosed => const Stream.empty();
+
+  @override
   Future<bool> isOverlayPermissionGranted() async => true;
 
   @override

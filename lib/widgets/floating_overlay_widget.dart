@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_overlay_window/flutter_overlay_window.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -36,9 +37,12 @@ abstract class OverlayWindowHost {
   Future<void> closeOverlay();
 }
 
-/// Production [OverlayWindowHost] backed by `FlutterOverlayWindow`.
+/// Production [OverlayWindowHost] backed by `FlutterOverlayWindow` and native stop channel.
 class PlatformOverlayWindowHost implements OverlayWindowHost {
   const PlatformOverlayWindowHost();
+
+  static const MethodChannel _nativeChannel =
+      MethodChannel('com.promptly.promptly/overlay_native');
 
   @override
   Stream<dynamic> get messages => FlutterOverlayWindow.overlayListener;
@@ -48,7 +52,17 @@ class PlatformOverlayWindowHost implements OverlayWindowHost {
       FlutterOverlayWindow.resizeOverlay(widthDp, heightDp, enableDrag);
 
   @override
-  Future<void> closeOverlay() => FlutterOverlayWindow.closeOverlay();
+  Future<void> closeOverlay() async {
+    try {
+      await FlutterOverlayWindow.shareData({'event': 'closed'});
+    } catch (_) {}
+    try {
+      await _nativeChannel.invokeMethod<bool>('closeOverlay');
+    } catch (_) {}
+    try {
+      await FlutterOverlayWindow.closeOverlay();
+    } catch (_) {}
+  }
 }
 
 /// Root widget mounted by the `@pragma("vm:entry-point") overlayMain()` isolate.
