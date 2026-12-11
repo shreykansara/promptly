@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../providers/navigation_provider.dart';
+import '../providers/recording_provider.dart';
 import '../widgets/bottom_pill_nav_bar.dart';
 import '../widgets/record_options_sheet.dart';
 import '../widgets/script_actions.dart';
@@ -52,8 +55,12 @@ class HomeShell extends ConsumerWidget {
       bottomNavigationBar: BottomPillNavBar(
         items: _tabs,
         selectedIndex: selectedIndex,
-        onTabSelected: (index) =>
-            ref.read(navigationTabProvider.notifier).setTab(index),
+        onTabSelected: (index) {
+          ref.read(navigationTabProvider.notifier).setTab(index);
+          if (index == 1) {
+            unawaited(ref.read(recordingsProvider.notifier).syncFromDisk());
+          }
+        },
         onAddPressed: () => _handleAddPressed(context),
       ),
     );

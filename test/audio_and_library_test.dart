@@ -212,6 +212,12 @@ class _FakeLibraryService implements RecordingLibraryService {
   Future<void> deleteRecordingFiles(Recording recording) async {
     lastDeletedFiles = recording;
   }
+
+  @override
+  Future<List<Recording>> scanSavedRecordings({
+    List<Recording> existingRecordings = const [],
+  }) async =>
+      const [];
 }
 
 void main() {
@@ -285,7 +291,7 @@ void main() {
     final saved = recordingRepo.getAll().first;
     expect(saved.type, RecordingType.audio);
     expect(saved.scriptTitle, 'Podcast Intro');
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.textContaining('Saved'), findsOneWidget);
 
     // Preview last recording button is now enabled.
     await tester.tap(find.byTooltip('Play last recording'));

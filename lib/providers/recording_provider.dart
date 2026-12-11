@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/recording.dart';
@@ -31,9 +33,12 @@ final recordingRepositoryProvider = Provider<RecordingRepository>(
 
 /// Manages the list of saved recordings sorted newest-first.
 class RecordingsNotifier extends Notifier<List<Recording>> {
+  bool _syncInProgress = false;
+
   @override
   List<Recording> build() {
     final repo = ref.watch(recordingRepositoryProvider);
+    unawaited(Future<void>.microtask(syncFromDisk));
     return _sorted(repo.getAll());
   }
 
@@ -43,10 +48,41 @@ class RecordingsNotifier extends Notifier<List<Recording>> {
     return list;
   }
 
-  /// Persists [recording] and prepends it to the list.
+  /// Scans `/recordings` on disk and registers any saved files missing from state.
+  Future<void> syncFromDisk() async {
+    if (_syncInProgress) return;
+    _syncInProgress = true;
+    try {
+      final libraryService = ref.read(recordingLibraryServiceProvider);
+      final repo = ref.read(recordingRepositoryProvider);
+      final updates = await libraryService.scanSavedRecordings(
+        existingRecordings: state,
+      );
+      if (updates.isEmpty) return;
+
+      for (final recording in updates) {
+        await repo.save(recording);
+      }
+      final byId = <String, Recording>{
+        for (final item in state) item.id: item,
+        for (final updated in updates) updated.id: updated,
+      };
+      state = _sorted(byId.values);
+    } catch (_) {
+      // Best-effort sync; keep existing state if storage is unavailable.
+    } finally {
+      _syncInProgress = false;
+    }
+  }
+
+  /// Persists [recording] and inserts it into the sorted list (updating if already present).
   Future<void> addRecording(Recording recording) async {
     await ref.read(recordingRepositoryProvider).save(recording);
-    state = _sorted([...state, recording]);
+    final byId = <String, Recording>{
+      for (final item in state) item.id: item,
+      recording.id: recording,
+    };
+    state = _sorted(byId.values);
   }
 
   /// Renames the recording matching [id].

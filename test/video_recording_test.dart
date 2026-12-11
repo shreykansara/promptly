@@ -22,6 +22,7 @@ import 'package:promptly/screens/record_audio_screen.dart';
 import 'package:promptly/screens/record_video_screen.dart';
 import 'package:promptly/services/audio_recorder_backend.dart';
 import 'package:promptly/services/float_overlay_backend.dart';
+import 'package:promptly/services/recording_library_service.dart';
 import 'package:promptly/services/recording_repository.dart';
 import 'package:promptly/services/script_repository.dart';
 import 'package:promptly/services/teleprompter_settings_repository.dart';
@@ -84,6 +85,8 @@ class _FakeVideoCameraBackend implements VideoCameraBackend {
   double currentZoom = 1.0;
   bool isRecording = false;
   bool wakelockEnabled = false;
+  int startRecordCalls = 0;
+  int stopRecordCalls = 0;
 
   static const frontCamera = CameraDescription(
     name: 'front_cam',
@@ -149,11 +152,13 @@ class _FakeVideoCameraBackend implements VideoCameraBackend {
   @override
   Future<void> startVideoRecording() async {
     isRecording = true;
+    startRecordCalls++;
   }
 
   @override
   Future<String> stopVideoRecording() async {
     isRecording = false;
+    stopRecordCalls++;
     return '/tmp/fake_video.mp4';
   }
 
@@ -448,7 +453,7 @@ void main() {
     expect(backend.isRecording, isFalse);
     expect(recordingRepo.getAll().length, 1);
     expect(recordingRepo.getAll().first.scriptTitle, 'Launch Video');
-    expect(find.text('Saved'), findsOneWidget);
+    expect(find.textContaining('Saved'), findsOneWidget);
     expect(find.text('View'), findsOneWidget);
 
     // Tapping "View" returns to HomeShell with Videos tab selected.
@@ -517,5 +522,106 @@ void main() {
     await tester.tap(find.text('AUDIO'));
     await tester.pumpAndSettle();
     expect(find.byType(RecordAudioScreen), findsOneWidget);
+  });
+
+  testWidgets(
+      'System back during active video recording saves instead of discarding',
+      (WidgetTester tester) async {
+    final backend = _FakeVideoCameraBackend();
+    final recordingRepo = _InMemoryRecordingRepository();
+    final settingsRepo = _InMemorySettingsRepository()
+      ..current = const TeleprompterSettings(countdownSeconds: 0);
+    final script = Script(
+      id: 's_back',
+      title: 'Back Save Test',
+      body: 'Saving smoothly on back press.',
+      createdAt: DateTime(2026, 4, 1),
+      updatedAt: DateTime(2026, 4, 1),
+    );
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          teleprompterSettingsRepositoryProvider
+              .overrideWithValue(settingsRepo),
+          recordingRepositoryProvider.overrideWithValue(recordingRepo),
+          scriptRepositoryProvider
+              .overrideWithValue(_InMemoryScriptRepository([script])),
+          videoCameraBackendFactoryProvider.overrideWithValue(() => backend),
+        ],
+        child: MaterialApp(
+          theme: AppTheme.dark,
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: FilledButton(
+                  onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => RecordVideoScreen(script: script),
+                    ),
+                  ),
+                  child: const Text('Open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    await tester.tap(find.text('Open'));
+    await tester.pumpAndSettle();
+
+    // Start recording immediately (countdownSeconds == 0).
+    await tester.tap(find.byType(RecordShutterButton));
+    await tester.pumpAndSettle();
+    expect(backend.startRecordCalls, 1);
+
+    // Simulate system Back button press during recording.
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+
+    expect(backend.stopRecordCalls, 1);
+    expect(recordingRepo.getAll().length, 1);
+    expect(recordingRepo.getAll().first.scriptTitle, 'Back Save Test');
+    expect(find.text('Open'), findsOneWidget);
+  });
+
+  test('PlatformRecordingLibraryService.scanSavedRecordings discovers untracked media files',
+      () async {
+    final tempDir = await Directory.systemTemp.createTemp('promptly_scan_');
+    addTearDown(() async {
+      if (await tempDir.exists()) {
+        await tempDir.delete(recursive: true);
+      }
+    });
+
+    final sep = Platform.pathSeparator;
+    final recordingsDir = Directory('${tempDir.path}${sep}recordings')
+      ..createSync(recursive: true);
+    final thumbsDir = Directory('${recordingsDir.path}${sep}thumbs')
+      ..createSync(recursive: true);
+
+    final videoFile = File('${recordingsDir.path}${sep}vid_1700000000000000.mp4')
+      ..writeAsBytesSync(const [1, 2, 3, 4]);
+    final thumbFile = File('${thumbsDir.path}${sep}thumb_1700000000000000.jpg')
+      ..writeAsBytesSync(const [9, 8, 7]);
+    final audioFile = File('${recordingsDir.path}${sep}aud_1700000001000000.m4a')
+      ..writeAsBytesSync(const [4, 5, 6]);
+    // Empty file must be ignored.
+    File('${recordingsDir.path}${sep}vid_empty.mp4').createSync();
+
+    final service = PlatformRecordingLibraryService(
+      recordingsDirectoryProvider: () async => recordingsDir,
+      generateThumbnail: false,
+    );
+    final found = await service.scanSavedRecordings();
+
+    expect(found.length, 2);
+    final video = found.firstWhere((r) => r.type == RecordingType.video);
+    expect(video.filePath, videoFile.path);
+    expect(video.thumbnailPath, thumbFile.path);
+    final audio = found.firstWhere((r) => r.type == RecordingType.audio);
+    expect(audio.filePath, audioFile.path);
   });
 }

@@ -78,6 +78,8 @@ abstract class VideoCameraBackend {
 /// `wakelock_plus`, `path_provider`, and `video_thumbnail`.
 class PlatformVideoCameraBackend implements VideoCameraBackend {
   CameraController? _controller;
+  CameraDescription? _activeDescription;
+  ResolutionPreset? _activePreset;
 
   @override
   Future<MediaPermissionStatus> requestPermissions() async {
@@ -126,15 +128,25 @@ class PlatformVideoCameraBackend implements VideoCameraBackend {
     int? fps,
   }) async {
     await disposeCamera();
+    // Leave CameraX frame rate unconstrained for the default 30fps setting so
+    // VideoCapture does not fail binding when devices reject a locked [30, 30]
+    // AE FPS target range.
+    final effectiveFps = fps == 30 ? null : fps;
+    _activeDescription = description;
+    _activePreset = preset;
     final controller = CameraController(
       description,
       preset,
       enableAudio: true,
-      fps: fps,
+      fps: effectiveFps,
     );
     _controller = controller;
     await controller.initialize();
-    await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
+    try {
+      await controller.lockCaptureOrientation(DeviceOrientation.portraitUp);
+    } catch (_) {
+      // Orientation lock is best-effort; do not abort camera initialization.
+    }
     return controller.value.previewSize;
   }
 
@@ -175,7 +187,31 @@ class PlatformVideoCameraBackend implements VideoCameraBackend {
       throw StateError('Camera must be initialized before recording.');
     }
     await controller.prepareForVideoRecording();
-    await controller.startVideoRecording();
+    try {
+      await controller.startVideoRecording(enablePersistentRecording: false);
+    } on CameraException {
+      final desc = _activeDescription;
+      if (desc == null) rethrow;
+      // Retry once with default FPS and 720p-safe preset if CameraX rejects
+      // the active VideoCapture configuration when binding the recorder.
+      final fallbackPreset = (_activePreset == ResolutionPreset.ultraHigh ||
+              _activePreset == ResolutionPreset.veryHigh)
+          ? ResolutionPreset.high
+          : (_activePreset ?? ResolutionPreset.high);
+      await initializeCamera(
+        description: desc,
+        preset: fallbackPreset,
+        fps: null,
+      );
+      final retryController = _controller;
+      if (retryController == null || !retryController.value.isInitialized) {
+        rethrow;
+      }
+      await retryController.prepareForVideoRecording();
+      await retryController.startVideoRecording(
+        enablePersistentRecording: false,
+      );
+    }
   }
 
   @override
@@ -194,6 +230,12 @@ class PlatformVideoCameraBackend implements VideoCameraBackend {
     required String id,
   }) async {
     final sourceFile = File(tempPath);
+    // Allow CameraX/MediaRecorder a brief window to flush the finalized MP4.
+    for (var attempt = 0;
+        attempt < 5 && (!sourceFile.existsSync() || sourceFile.lengthSync() == 0);
+        attempt++) {
+      await Future<void>.delayed(const Duration(milliseconds: 100));
+    }
     if (!sourceFile.existsSync() || sourceFile.lengthSync() == 0) {
       throw StateError('Recorded video was interrupted or empty.');
     }

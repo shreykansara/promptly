@@ -225,8 +225,8 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
     }
   }
 
-  Future<void> _stopRecording() async {
-    if (!_isRecording || _isStopping) return;
+  Future<bool> _stopRecording() async {
+    if (!_isRecording || _isStopping) return false;
     setState(() => _isStopping = true);
 
     _teleprompterController.pause();
@@ -234,23 +234,26 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
     _recordingStopwatch.stop();
     final elapsed = _recordingStopwatch.elapsed;
 
+    // Capture notifier and script title before async stop so background saves succeed.
+    final recordingsNotifier = ref.read(recordingsProvider.notifier);
+    final scriptTitle = _resolveCurrentScript()?.displayTitle ?? 'Untitled script';
+
     try {
       final now = DateTime.now();
       final id = '${now.microsecondsSinceEpoch}';
       final savedPath = await _backend.stopRecording(id);
 
-      final currentScript = _resolveCurrentScript();
       final recording = Recording(
         id: id,
         filePath: savedPath,
-        scriptTitle: currentScript?.displayTitle ?? 'Untitled script',
+        scriptTitle: scriptTitle,
         durationMs: elapsed.inMilliseconds,
         createdAt: now,
         type: RecordingType.audio,
       );
-      await ref.read(recordingsProvider.notifier).addRecording(recording);
+      await recordingsNotifier.addRecording(recording);
 
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _isRecording = false;
         _isStopping = false;
@@ -260,8 +263,10 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Saved'),
-          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          content: Text('Saved "${recording.scriptTitle}" to Videos'),
+          duration: const Duration(seconds: 5),
           action: SnackBarAction(
             label: 'View',
             textColor: AppTheme.accentOrange,
@@ -269,8 +274,9 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
           ),
         ),
       );
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _isRecording = false;
         _isStopping = false;
@@ -278,6 +284,21 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to save audio recording: $e')),
       );
+      return false;
+    }
+  }
+
+  Future<void> _handleBackWhileBusy() async {
+    if (_countdownRemaining > 0) {
+      _cancelCountdown();
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (_isRecording && !_isStopping) {
+      final saved = await _stopRecording();
+      if (saved && mounted) {
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -354,7 +375,14 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
     final activeScript = _resolveCurrentScript();
     final scriptBody = activeScript?.body ?? '';
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isRecording && _countdownRemaining == 0 && !_isStopping,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_handleBackWhileBusy());
+        }
+      },
+      child: Scaffold(
       backgroundColor: RecordAudioScreen.navyBackground,
       body: Stack(
         children: [
@@ -461,6 +489,7 @@ class _RecordAudioScreenState extends ConsumerState<RecordAudioScreen>
               ),
             ),
         ],
+      ),
       ),
     );
   }

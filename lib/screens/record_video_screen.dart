@@ -423,14 +423,19 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
     }
   }
 
-  Future<void> _stopRecording() async {
-    if (!_isRecording || _isStopping) return;
+  Future<bool> _stopRecording() async {
+    if (!_isRecording || _isStopping) return false;
     setState(() => _isStopping = true);
 
     _teleprompterController.pause();
     _recordingUiTimer?.cancel();
     _recordingStopwatch.stop();
     final elapsed = _recordingStopwatch.elapsed;
+
+    // Capture Riverpod notifier and script metadata before async work so
+    // background/lifecycle stops still persist even if this route unmounts.
+    final recordingsNotifier = ref.read(recordingsProvider.notifier);
+    final scriptTitle = _resolveCurrentScript()?.displayTitle ?? 'Untitled script';
 
     try {
       final tempPath = await _backend.stopVideoRecording();
@@ -441,19 +446,18 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
         id: id,
       );
 
-      final currentScript = _resolveCurrentScript();
       final recording = Recording(
         id: id,
         filePath: savedFiles.videoPath,
-        scriptTitle: currentScript?.displayTitle ?? 'Untitled script',
+        scriptTitle: scriptTitle,
         durationMs: elapsed.inMilliseconds,
         createdAt: now,
         thumbnailPath: savedFiles.thumbnailPath,
         type: RecordingType.video,
       );
-      await ref.read(recordingsProvider.notifier).addRecording(recording);
+      await recordingsNotifier.addRecording(recording);
 
-      if (!mounted) return;
+      if (!mounted) return true;
       setState(() {
         _isRecording = false;
         _isStopping = false;
@@ -462,8 +466,10 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
 
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
-          content: const Text('Saved'),
-          duration: const Duration(seconds: 3),
+          behavior: SnackBarBehavior.floating,
+          margin: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          content: Text('Saved "${recording.scriptTitle}" to Videos'),
+          duration: const Duration(seconds: 5),
           action: SnackBarAction(
             label: 'View',
             textColor: AppTheme.accentOrange,
@@ -471,8 +477,9 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
           ),
         ),
       );
+      return true;
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted) return false;
       setState(() {
         _isRecording = false;
         _isStopping = false;
@@ -480,6 +487,21 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text('Failed to save recording: $e')),
       );
+      return false;
+    }
+  }
+
+  Future<void> _handleBackWhileBusy() async {
+    if (_countdownRemaining > 0) {
+      _cancelCountdown();
+      if (mounted) Navigator.of(context).pop();
+      return;
+    }
+    if (_isRecording && !_isStopping) {
+      final saved = await _stopRecording();
+      if (saved && mounted) {
+        Navigator.of(context).pop();
+      }
     }
   }
 
@@ -529,13 +551,23 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
 
     final settings = ref.watch(teleprompterSettingsProvider);
     final recordings = ref.watch(recordingsProvider);
-    final lastRecording = recordings.isEmpty ? null : recordings.first;
+    final lastRecording = recordings
+            .where((r) => r.type == RecordingType.video)
+            .firstOrNull ??
+        (recordings.isEmpty ? null : recordings.first);
     final linked = widget.script;
     final activeScript = linked == null
         ? null
         : (ref.watch(scriptByIdProvider(linked.id)) ?? linked);
 
-    return Scaffold(
+    return PopScope(
+      canPop: !_isRecording && _countdownRemaining == 0 && !_isStopping,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) {
+          unawaited(_handleBackWhileBusy());
+        }
+      },
+      child: Scaffold(
       backgroundColor: Colors.black,
       body: LayoutBuilder(
         builder: (context, constraints) {
@@ -759,6 +791,7 @@ class _RecordVideoScreenState extends ConsumerState<RecordVideoScreen>
             ],
           );
         },
+      ),
       ),
     );
   }

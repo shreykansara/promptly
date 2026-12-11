@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -50,6 +51,17 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
 
   _LibraryFilter _filter = _LibraryFilter.all;
 
+  @override
+  void initState() {
+    super.initState();
+    Future<void>.microtask(
+      () => ref.read(recordingsProvider.notifier).syncFromDisk(),
+    );
+  }
+
+  Future<void> _refreshLibrary() =>
+      ref.read(recordingsProvider.notifier).syncFromDisk();
+
   String _formatDate(DateTime date) {
     final month = _months[date.month - 1];
     return '$month ${date.day}, ${date.year}';
@@ -92,7 +104,19 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
     return Scaffold(
       appBar: AppBar(title: const Text('Videos')),
       body: allRecordings.isEmpty
-          ? _EmptyLibraryState(onRecordPressed: _recordFirstVideo)
+          ? RefreshIndicator(
+              color: AppTheme.accentOrange,
+              onRefresh: _refreshLibrary,
+              child: LayoutBuilder(
+                builder: (context, constraints) => SingleChildScrollView(
+                  physics: const AlwaysScrollableScrollPhysics(),
+                  child: ConstrainedBox(
+                    constraints: BoxConstraints(minHeight: constraints.maxHeight),
+                    child: _EmptyLibraryState(onRecordPressed: _recordFirstVideo),
+                  ),
+                ),
+              ),
+            )
           : Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
@@ -114,49 +138,65 @@ class _VideosScreenState extends ConsumerState<VideosScreen> {
                   ),
                 ),
                 Expanded(
-                  child: filtered.isEmpty
-                      ? Center(
-                          child: Text(
-                            _filter == _LibraryFilter.video
-                                ? 'No video recordings yet.'
-                                : 'No audio recordings yet.',
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodyMedium
-                                ?.copyWith(color: AppTheme.textSecondary),
-                          ),
-                        )
-                      : GridView.builder(
-                          padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
-                          gridDelegate:
-                              const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 2,
-                            mainAxisSpacing: 14,
-                            crossAxisSpacing: 14,
-                            mainAxisExtent: 215,
-                          ),
-                          itemCount: filtered.length,
-                          itemBuilder: (context, index) {
-                            final recording = filtered[index];
-                            return _RecordingGridCard(
-                              recording: recording,
-                              dateLabel: _formatDate(recording.createdAt),
-                              onTap: () => _openPlayer(recording),
-                              onLongPress: () => showRecordingActionsSheet(
-                                context,
-                                ref,
-                                recording,
+                  child: RefreshIndicator(
+                    color: AppTheme.accentOrange,
+                    onRefresh: _refreshLibrary,
+                    child: filtered.isEmpty
+                        ? LayoutBuilder(
+                            builder: (context, constraints) =>
+                                SingleChildScrollView(
+                              physics: const AlwaysScrollableScrollPhysics(),
+                              child: ConstrainedBox(
+                                constraints: BoxConstraints(
+                                  minHeight: constraints.maxHeight,
+                                ),
+                                child: Center(
+                                  child: Text(
+                                    _filter == _LibraryFilter.video
+                                        ? 'No video recordings yet.'
+                                        : 'No audio recordings yet.',
+                                    style: Theme.of(context)
+                                        .textTheme
+                                        .bodyMedium
+                                        ?.copyWith(color: AppTheme.textSecondary),
+                                  ),
+                                ),
                               ),
-                              onMenuSelected: (action) =>
-                                  handleRecordingCardAction(
-                                context,
-                                ref,
-                                recording,
-                                action,
-                              ),
-                            );
-                          },
-                        ),
+                            ),
+                          )
+                        : GridView.builder(
+                            physics: const AlwaysScrollableScrollPhysics(),
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+                            gridDelegate:
+                                const SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: 2,
+                              mainAxisSpacing: 14,
+                              crossAxisSpacing: 14,
+                              mainAxisExtent: 215,
+                            ),
+                            itemCount: filtered.length,
+                            itemBuilder: (context, index) {
+                              final recording = filtered[index];
+                              return _RecordingGridCard(
+                                recording: recording,
+                                dateLabel: _formatDate(recording.createdAt),
+                                onTap: () => _openPlayer(recording),
+                                onLongPress: () => showRecordingActionsSheet(
+                                  context,
+                                  ref,
+                                  recording,
+                                ),
+                                onMenuSelected: (action) =>
+                                    handleRecordingCardAction(
+                                  context,
+                                  ref,
+                                  recording,
+                                  action,
+                                ),
+                              );
+                            },
+                          ),
+                  ),
                 ),
               ],
             ),
@@ -277,6 +317,16 @@ class _RecordingGridCard extends StatelessWidget {
                       Image.file(
                         File(thumbPath),
                         fit: BoxFit.cover,
+                        errorBuilder: (_, _, _) => Container(
+                          color: const Color(0xFF1F1916),
+                          child: const Center(
+                            child: Icon(
+                              Icons.videocam_rounded,
+                              color: AppTheme.textSecondary,
+                              size: 34,
+                            ),
+                          ),
+                        ),
                       )
                     else
                       Container(

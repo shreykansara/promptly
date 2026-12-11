@@ -258,6 +258,11 @@ class LastRecordingThumbnail extends StatelessWidget {
               ? Image.file(
                   File(thumbPath),
                   fit: BoxFit.cover,
+                  errorBuilder: (_, _, _) => const Icon(
+                    Icons.video_library_rounded,
+                    size: 22,
+                    color: AppTheme.textSecondary,
+                  ),
                 )
               : const Icon(
                   Icons.video_library_rounded,
